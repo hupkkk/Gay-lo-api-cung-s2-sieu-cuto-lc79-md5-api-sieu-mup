@@ -8,7 +8,7 @@ app.use(cors());
 app.use(express.json());
 
 // ============================================================
-// THUẬT TOÁN HOÀNG VIP WIN - BẢN DỊCH JAVASCRIPT
+// THUẬT TOÁN HOÀNG VIP WIN
 // ============================================================
 class KhongGianHoangVip {
     constructor() {
@@ -40,7 +40,6 @@ class DuDoanHoangVip {
         this.khongGian = new KhongGianHoangVip();
         this.moHinh = new Map();
         this.soLanDuDoan = 0;
-        this.tyLeChinhXac = 0.9999;
         this.lichSuHash = [];
         const mau = [];
         for (let i = 0; i < 20; i++) {
@@ -118,7 +117,7 @@ class DuDoanHoangVip {
 }
 
 // ============================================================
-// THUẬT TOÁN DỰ ĐOÁN NÂNG CAO
+// THUẬT TOÁN ADVANCED ENGINE (CỦA BẠN)
 // ============================================================
 class AdvancedPredictionEngine {
     constructor() {
@@ -147,6 +146,12 @@ class AdvancedPredictionEngine {
             { breakSeq: 'XTXTX', breakPred: 1, seq: 'XTX', pred: 1 },
             { breakSeq: 'TTXXTT', breakPred: 0, seq: 'TTXX', pred: 1 },
             { breakSeq: 'XXTTXX', breakPred: 1, seq: 'XXTT', pred: 0 },
+            { breakSeq: 'TXTXXT', breakPred: 0, seq: 'TXTX', pred: 0 },
+            { breakSeq: 'XTXTXX', breakPred: 1, seq: 'XTXT', pred: 1 },
+            { breakSeq: 'TTTXT', breakPred: 0, seq: 'TTTX', pred: 1 },
+            { breakSeq: 'XXXTX', breakPred: 1, seq: 'XXXT', pred: 0 },
+            { breakSeq: 'TXXTX', breakPred: 1, seq: 'TXXT', pred: 0 },
+            { breakSeq: 'XTTXT', breakPred: 0, seq: 'XTTX', pred: 1 },
         ];
         const normalPatterns = [
             { seq: 'TT', pred: 1 }, { seq: 'XX', pred: 0 },
@@ -154,6 +159,9 @@ class AdvancedPredictionEngine {
             { seq: 'TTX', pred: 0 }, { seq: 'XXT', pred: 1 },
             { seq: 'TXX', pred: 1 }, { seq: 'XTT', pred: 0 },
             { seq: 'TTTX', pred: 0 }, { seq: 'XXXT', pred: 1 },
+            { seq: 'TXTX', pred: 0 }, { seq: 'XTXT', pred: 1 },
+            { seq: 'TTXT', pred: 1 }, { seq: 'XXTX', pred: 0 },
+            { seq: 'TXXT', pred: 0 }, { seq: 'XTTX', pred: 1 },
         ];
         for (const bp of breakPatterns) {
             data.push({ breakSeq: bp.breakSeq, breakPred: bp.breakPred, seq: bp.seq, pred: bp.pred, weight: 2.0 });
@@ -174,10 +182,19 @@ class AdvancedPredictionEngine {
             }
             const avg = sum / recent.length;
             const sigmoid = 1 / (1 + Math.exp(-(avg - 0.5) * 4));
-            return Math.min(0.95, Math.max(0.05, sigmoid));
+            const trend = this._trendStrength(history);
+            const adjusted = sigmoid * (0.7 + 0.3 * trend);
+            return Math.min(0.95, Math.max(0.05, adjusted));
         } catch (e) {
             return 0.5;
         }
+    }
+
+    _trendStrength(history) {
+        if (history.length < 5) return 0.5;
+        const recent = history.slice(-5);
+        const tCount = recent.filter(h => h === 'T').length;
+        return Math.abs(tCount / recent.length - 0.5) * 2;
     }
 
     _markovOrder4(history) {
@@ -365,29 +382,15 @@ class AdvancedPredictionEngine {
 }
 
 // ============================================================
-// HỆ THỐNG DỰ ĐOÁN 21 THUẬT TOÁN + ADVANCED
+// HỆ THỐNG DỰ ĐOÁN CHỈ DÙNG 2 THUẬT TOÁN
 // ============================================================
-class UltraDicePredictionSystem {
+class PredictionSystem {
     constructor() {
         this.history = [];
-        this.weights = {};
-        this.performance = {};
-        this.patternDatabase = {};
-        this.sessionStats = {
-            streaks: { T: 0, X: 0, maxT: 0, maxX: 0 },
-            transitions: { TtoT: 0, TtoX: 0, XtoT: 0, XtoX: 0 },
-            volatility: 0.5
-        };
-        this.marketState = {
-            trend: 'neutral',
-            momentum: 0,
-            stability: 0.5
-        };
         this.hoangVip = new DuDoanHoangVip();
         this.advancedEngine = new AdvancedPredictionEngine();
         this._cachedPredictions = null;
         this._cacheTime = 0;
-        this.initPatternDatabase();
         this._initSampleData();
     }
 
@@ -410,674 +413,27 @@ class UltraDicePredictionSystem {
         sampleResults.forEach(r => this.addResult(r));
     }
 
-    initPatternDatabase() {
-        this.patternDatabase = {
-            '1-1': { pattern: ['T', 'X', 'T', 'X'], probability: 0.7, strength: 0.8 },
-            '1-2-1': { pattern: ['T', 'X', 'X', 'T'], probability: 0.65, strength: 0.75 },
-            '2-1-2': { pattern: ['T', 'T', 'X', 'T', 'T'], probability: 0.68, strength: 0.78 },
-            '3-1': { pattern: ['T', 'T', 'T', 'X'], probability: 0.72, strength: 0.82 },
-            '1-3': { pattern: ['T', 'X', 'X', 'X'], probability: 0.72, strength: 0.82 },
-            '2-2': { pattern: ['T', 'T', 'X', 'X'], probability: 0.66, strength: 0.76 },
-        };
-    }
-
     addResult(result) {
-        if (this.history.length > 0) {
-            const lastResult = this.history[this.history.length - 1];
-            const transitionKey = `${lastResult}to${result}`;
-            this.sessionStats.transitions[transitionKey] = (this.sessionStats.transitions[transitionKey] || 0) + 1;
-
-            if (result === lastResult) {
-                this.sessionStats.streaks[result]++;
-                this.sessionStats.streaks[`max${result}`] = Math.max(
-                    this.sessionStats.streaks[`max${result}`],
-                    this.sessionStats.streaks[result]
-                );
-            } else {
-                this.sessionStats.streaks[result] = 1;
-                this.sessionStats.streaks[lastResult] = 0;
-            }
-        } else {
-            this.sessionStats.streaks[result] = 1;
-        }
-
         this.history.push(result);
         if (this.history.length > 200) this.history.shift();
-
-        this.updateVolatility();
-        this.updateMarketState();
-        this.updatePerformance(result);
         
         const hashStr = crypto.createHash('md5').update(Date.now().toString() + result + this.history.length).digest('hex');
         this.hoangVip.capNhatMoHinh([hashStr]);
         
-        // Clear cache
         this._cachedPredictions = null;
     }
 
-    updateVolatility() {
-        if (this.history.length < 10) return;
-        const recent = this.history.slice(-10);
-        let changes = 0;
-        for (let i = 1; i < recent.length; i++) {
-            if (recent[i] !== recent[i - 1]) changes++;
-        }
-        this.sessionStats.volatility = changes / (recent.length - 1);
-    }
-
-    updateMarketState() {
-        if (this.history.length < 15) return;
-        const recent = this.history.slice(-15);
-        const tCount = recent.filter(x => x === 'T').length;
-        const xCount = recent.filter(x => x === 'X').length;
-        const trendStrength = Math.abs(tCount - xCount) / recent.length;
-        this.marketState.trend = trendStrength > 0.6 ? (tCount > xCount ? 'up' : 'down') : 'neutral';
-        this.marketState.stability = 1 - this.sessionStats.volatility;
-    }
-
-    updatePerformance(actualResult) {
-        const predictions = this.getPredictionsNoCache();
-        for (const [modelName, prediction] of Object.entries(predictions)) {
-            if (prediction && prediction.prediction) {
-                if (!this.performance[modelName]) {
-                    this.performance[modelName] = { correct: 0, total: 0 };
-                }
-                this.performance[modelName].total++;
-                if (prediction.prediction === actualResult) {
-                    this.performance[modelName].correct++;
-                }
-                const acc = this.performance[modelName].total > 0 ? 
-                    this.performance[modelName].correct / this.performance[modelName].total : 0.5;
-                this.weights[modelName] = Math.max(0.1, Math.min(2, acc * 2));
-            }
-        }
-    }
-
-    getAdvancedPrediction() {
-        if (this.history.length < 10) {
-            return { prediction: -1, confidence: 0, reasons: ['Chưa đủ dữ liệu'], details: null };
-        }
-        return this.advancedEngine.predict(this.history);
-    }
-
-    // --- CÁC MODEL 1-21 ---
-    model1() {
-        const recent = this.history.slice(-10);
-        if (recent.length < 4) return null;
-        const patterns = this.model1Mini(recent);
-        if (patterns.length === 0) return null;
-        const bestPattern = patterns.reduce((best, current) =>
-            current.probability > best.probability ? current : best
-        );
-        return {
-            prediction: bestPattern.prediction,
-            confidence: Math.min(0.95, bestPattern.probability * 0.8),
-            reason: `Pattern ${bestPattern.type}`
-        };
-    }
-    model1Mini(data) {
-        const patterns = [];
-        for (const [type, patternData] of Object.entries(this.patternDatabase)) {
-            const pattern = patternData.pattern;
-            if (data.length < pattern.length) continue;
-            const segment = data.slice(-pattern.length + 1);
-            const patternWithoutLast = pattern.slice(0, -1);
-            if (segment.join('-') === patternWithoutLast.join('-')) {
-                patterns.push({
-                    type: type,
-                    prediction: pattern[pattern.length - 1],
-                    probability: patternData.probability,
-                    strength: patternData.strength
-                });
-            }
-        }
-        return patterns;
-    }
-
-    model2() {
-        const shortTerm = this.history.slice(-5);
-        const longTerm = this.history.slice(-20);
-        if (shortTerm.length < 3 || longTerm.length < 10) return null;
-        const shortAnalysis = this.model2Mini(shortTerm);
-        const longAnalysis = this.model2Mini(longTerm);
-        let prediction, confidence;
-        if (shortAnalysis.trend === longAnalysis.trend) {
-            prediction = shortAnalysis.trend === 'up' ? 'T' : 'X';
-            confidence = (shortAnalysis.strength + longAnalysis.strength) / 2;
-        } else {
-            if (shortAnalysis.strength > longAnalysis.strength * 1.5) {
-                prediction = shortAnalysis.trend === 'up' ? 'T' : 'X';
-                confidence = shortAnalysis.strength;
-            } else {
-                prediction = longAnalysis.trend === 'up' ? 'T' : 'X';
-                confidence = longAnalysis.strength;
-            }
-        }
-        return { prediction, confidence: Math.min(0.95, confidence * 0.9), reason: `Xu hướng` };
-    }
-    model2Mini(data) {
-        const tCount = data.filter(x => x === 'T').length;
-        const xCount = data.filter(x => x === 'X').length;
-        let trend = tCount > xCount ? 'up' : (xCount > tCount ? 'down' : 'neutral');
-        let strength = Math.abs(tCount - xCount) / data.length;
-        return { trend, strength };
-    }
-
-    model3() {
-        const recent = this.history.slice(-12);
-        if (recent.length < 12) return null;
-        const analysis = this.model3Mini(recent);
-        if (analysis.difference < 0.4) return null;
-        return {
-            prediction: analysis.prediction,
-            confidence: Math.min(0.95, analysis.difference * 0.8),
-            reason: `Chênh lệch ${Math.round(analysis.difference * 100)}%`
-        };
-    }
-    model3Mini(data) {
-        const tCount = data.filter(x => x === 'T').length;
-        const xCount = data.filter(x => x === 'X').length;
-        const difference = Math.abs(tCount - xCount) / data.length;
-        return { difference, prediction: tCount > xCount ? 'X' : 'T' };
-    }
-
-    model4() {
-        const recent = this.history.slice(-6);
-        if (recent.length < 4) return null;
-        const analysis = this.model4Mini(recent);
-        if (analysis.confidence < 0.6) return null;
-        return {
-            prediction: analysis.prediction,
-            confidence: Math.min(0.95, analysis.confidence),
-            reason: `Cầu ngắn ${analysis.trend}`
-        };
-    }
-    model4Mini(data) {
-        const last3 = data.slice(-3);
-        const tCount = last3.filter(x => x === 'T').length;
-        const xCount = last3.filter(x => x === 'X').length;
-        let prediction, confidence, trend;
-        if (tCount === 3) { prediction = 'T'; confidence = 0.7; trend = 'Tăng'; }
-        else if (xCount === 3) { prediction = 'X'; confidence = 0.7; trend = 'Giảm'; }
-        else if (tCount === 2) { prediction = 'T'; confidence = 0.65; trend = 'Tăng nhẹ'; }
-        else if (xCount === 2) { prediction = 'X'; confidence = 0.65; trend = 'Giảm nhẹ'; }
-        else {
-            const changes = data.slice(-4).filter((val, idx, arr) => idx > 0 && val !== arr[idx-1]).length;
-            if (changes >= 3) {
-                prediction = data[data.length-1] === 'T' ? 'X' : 'T';
-                confidence = 0.6;
-                trend = 'Đảo';
-            } else {
-                prediction = data[data.length-1];
-                confidence = 0.55;
-                trend = 'Ổn';
-            }
-        }
-        return { prediction, confidence, trend };
-    }
-
-    model5() {
-        // FIX: Không gọi getAllPredictions() để tránh đệ quy
-        // Lấy dự đoán từ các model cụ thể thay vì tất cả
-        const modelPredictions = [];
-        const modelNames = ['model1', 'model2', 'model3', 'model4', 'model6'];
-        for (const name of modelNames) {
-            if (this[name]) {
-                const result = this[name]();
-                if (result && result.prediction) {
-                    modelPredictions.push(result);
-                }
-            }
-        }
-        
-        const tPredictions = modelPredictions.filter(p => p.prediction === 'T').length;
-        const xPredictions = modelPredictions.filter(p => p.prediction === 'X').length;
-        const total = tPredictions + xPredictions;
-        if (total < 3) return null;
-        const difference = Math.abs(tPredictions - xPredictions) / total;
-        if (difference > 0.6) {
-            return {
-                prediction: tPredictions > xPredictions ? 'X' : 'T',
-                confidence: difference * 0.9,
-                reason: `Cân bằng chênh lệch ${Math.round(difference * 100)}%`
-            };
-        }
-        return null;
-    }
-
-    model6() {
-        const trendAnalysis = this.model2();
-        if (!trendAnalysis) return null;
-        const continuity = this.model6Mini(this.history.slice(-8));
-        const breakProbability = this.model10Mini(this.history);
-        if (continuity.streak >= 5 && breakProbability > 0.7) {
-            return {
-                prediction: trendAnalysis.prediction === 'T' ? 'X' : 'T',
-                confidence: breakProbability * 0.8,
-                reason: `Bẻ cầu streak ${continuity.streak}`
-            };
-        }
-        return {
-            prediction: trendAnalysis.prediction,
-            confidence: trendAnalysis.confidence * 0.9,
-            reason: `Theo xu hướng`
-        };
-    }
-    model6Mini(data) {
-        if (data.length < 2) return { streak: 0 };
-        let currentStreak = 1;
-        for (let i = data.length - 1; i > 0; i--) {
-            if (data[i] === data[i - 1]) currentStreak++;
-            else break;
-        }
-        return { streak: currentStreak };
-    }
-
-    model7() {
-        const performanceStats = this.model13Mini();
-        const imbalance = this.model7Mini(performanceStats);
-        if (imbalance > 0.3) {
-            this.adjustWeights(performanceStats);
-            return { prediction: null, confidence: 0, reason: `Điều chỉnh trọng số` };
-        }
-        return null;
-    }
-    model7Mini(performanceStats) {
-        const accuracies = Object.values(performanceStats).map(p => p.accuracy);
-        if (accuracies.length < 2) return 0;
-        const maxAccuracy = Math.max(...accuracies);
-        const minAccuracy = Math.min(...accuracies);
-        return (maxAccuracy - minAccuracy) / maxAccuracy;
-    }
-    adjustWeights(performanceStats) {
-        const avgAccuracy = Object.values(performanceStats).reduce((sum, p) => sum + p.accuracy, 0) /
-            Object.values(performanceStats).length || 0.5;
-        for (const [model, stats] of Object.entries(performanceStats)) {
-            const deviation = stats.accuracy - avgAccuracy;
-            this.weights[model] = Math.max(0.1, Math.min(2, 1 + deviation * 2));
-        }
-    }
-
-    model8() {
-        const randomness = this.model8Mini(this.history.slice(-15));
-        if (randomness > 0.7) {
-            ['model1', 'model4', 'model9', 'model12'].forEach(model => {
-                this.weights[model] = Math.max(0.3, (this.weights[model] || 1) * 0.7);
-            });
-            ['model3', 'model5', 'model6'].forEach(model => {
-                this.weights[model] = Math.min(2, (this.weights[model] || 1) * 1.2);
-            });
-            return { prediction: null, confidence: 0, reason: `Cầu xấu, ngẫu nhiên ${randomness.toFixed(2)}` };
-        }
-        return null;
-    }
-    model8Mini(data) {
-        if (data.length < 10) return 0;
-        let changes = 0;
-        for (let i = 1; i < data.length; i++) if (data[i] !== data[i-1]) changes++;
-        return changes / (data.length - 1);
-    }
-
-    model9() {
-        const recent = this.history.slice(-12);
-        if (recent.length < 8) return null;
-        const complexPatterns = this.model9Mini(recent);
-        if (complexPatterns.length === 0) return null;
-        const bestPattern = complexPatterns.reduce((best, current) =>
-            current.confidence > best.confidence ? current : best
-        );
-        return {
-            prediction: bestPattern.prediction,
-            confidence: Math.min(0.95, bestPattern.confidence),
-            reason: `Pattern phức tạp: ${bestPattern.type}`
-        };
-    }
-    model9Mini(data) {
-        const patterns = [];
-        for (let patternLength = 4; patternLength <= 6; patternLength++) {
-            if (data.length < patternLength) continue;
-            const segment = data.slice(-patternLength);
-            const patternKey = segment.join('-');
-            if (this.patternDatabase[patternKey]) {
-                patterns.push({
-                    type: patternKey,
-                    prediction: this.patternDatabase[patternKey].pattern[
-                        this.patternDatabase[patternKey].pattern.length - 1
-                    ],
-                    confidence: this.patternDatabase[patternKey].probability * 0.75
-                });
-            }
-        }
-        return patterns;
-    }
-
-    model10() {
-        const breakProb = this.model10Mini(this.history);
-        return { prediction: null, confidence: breakProb, reason: `Xác suất bẻ: ${breakProb.toFixed(2)}` };
-    }
-    model10Mini(data) {
-        if (data.length < 20) return 0.5;
-        let breakCount = 0, totalOpportunities = 0;
-        for (let i = 5; i < data.length; i++) {
-            const segment = data.slice(i - 5, i);
-            const streak = this.model6Mini(segment).streak;
-            if (streak >= 4) {
-                totalOpportunities++;
-                if (data[i] !== segment[segment.length - 1]) breakCount++;
-            }
-        }
-        return totalOpportunities > 0 ? breakCount / totalOpportunities : 0.5;
-    }
-
-    model11() {
-        const volatility = this.model11Mini(this.history.slice(-20));
-        const prediction = this.model11Predict(volatility);
-        return {
-            prediction: prediction.value,
-            confidence: prediction.confidence,
-            reason: `Biến động ${volatility.level}`
-        };
-    }
-    model11Mini(data) {
-        if (data.length < 10) return { level: 'medium', value: 0.5 };
-        let changes = 0;
-        for (let i = 1; i < data.length; i++) if (data[i] !== data[i-1]) changes++;
-        const changeRatio = changes / (data.length - 1);
-        if (changeRatio < 0.3) return { level: 'low', value: changeRatio };
-        if (changeRatio > 0.7) return { level: 'high', value: changeRatio };
-        return { level: 'medium', value: changeRatio };
-    }
-    model11Predict(volatility) {
-        if (volatility.level === 'low') {
-            const last = this.history[this.history.length - 1];
-            return { value: last, confidence: 0.7 };
-        } else {
-            const trend = this.model2Mini(this.history.slice(-10));
-            return { value: trend.trend === 'up' ? 'T' : 'X', confidence: trend.strength * 0.8 };
-        }
-    }
-
-    model12() {
-        const shortPatterns = this.model12Mini(this.history.slice(-8));
-        if (shortPatterns.length === 0) return null;
-        const bestPattern = shortPatterns.reduce((best, current) =>
-            current.confidence > best.confidence ? current : best
-        );
-        return {
-            prediction: bestPattern.prediction,
-            confidence: bestPattern.confidence,
-            reason: `Mẫu ngắn: ${bestPattern.type}`
-        };
-    }
-    model12Mini(data) {
-        const patterns = [];
-        const shortPatterns = {
-            'T-X-T': { prediction: 'X', confidence: 0.65 },
-            'X-T-X': { prediction: 'T', confidence: 0.65 },
-            'T-T-X': { prediction: 'X', confidence: 0.7 },
-            'X-X-T': { prediction: 'T', confidence: 0.7 }
-        };
-        if (data.length >= 3) {
-            const last3 = data.slice(-3).join('-');
-            if (shortPatterns[last3]) patterns.push({
-                type: last3,
-                prediction: shortPatterns[last3].prediction,
-                confidence: shortPatterns[last3].confidence
-            });
-        }
-        return patterns;
-    }
-
-    model13() {
-        const performance = this.model13Mini();
-        if (Object.keys(performance).length === 0) return null;
-        const bestModel = Object.entries(performance).reduce((best, [model, stats]) =>
-            stats.accuracy > best.accuracy ? { model, ...stats } : best,
-            { model: null, accuracy: 0 });
-        return {
-            prediction: null,
-            confidence: bestModel.accuracy,
-            reason: `Model tốt: ${bestModel.model}`
-        };
-    }
-    model13Mini() {
-        const stats = {};
-        for (const [model, perf] of Object.entries(this.performance)) {
-            if (perf.total > 0) {
-                stats[model] = {
-                    accuracy: perf.correct / perf.total,
-                    total: perf.total
-                };
-            }
-        }
-        return stats;
-    }
-
-    model14() {
-        const breakProb = this.model14Mini(this.history);
-        return { prediction: null, confidence: breakProb, reason: `Bẻ xu hướng: ${breakProb.toFixed(2)}` };
-    }
-    model14Mini(data) {
-        if (data.length < 15) return 0.5;
-        let breakCount = 0, trendCount = 0;
-        for (let i = 10; i < data.length; i++) {
-            const segment = data.slice(i - 10, i);
-            const trend = this.model2Mini(segment);
-            if (trend.strength > 0.6) {
-                trendCount++;
-                if (data[i] !== (trend.trend === 'up' ? 'T' : 'X')) breakCount++;
-            }
-        }
-        return trendCount > 0 ? breakCount / trendCount : 0.5;
-    }
-
-    model15() {
-        const trend = this.model2();
-        if (!trend) return null;
-        const breakProb = this.model14Mini(this.history);
-        const shouldFollow = trend.confidence > breakProb * 1.5;
-        return {
-            prediction: shouldFollow ? trend.prediction : (trend.prediction === 'T' ? 'X' : 'T'),
-            confidence: shouldFollow ? trend.confidence : (1 - trend.confidence),
-            reason: shouldFollow ? `Theo xu hướng` : `Bẻ xu hướng`
-        };
-    }
-
-    model16() {
-        const breakProb = this.model16Mini(this.history);
-        return { prediction: null, confidence: breakProb, reason: `Bẻ tổng hợp: ${breakProb.toFixed(2)}` };
-    }
-    model16Mini(data) {
-        const prob1 = this.model10Mini(data);
-        const prob2 = this.model14Mini(data);
-        return (prob1 * 0.5 + prob2 * 0.5);
-    }
-
-    model17() {
-        const performance = this.model13Mini();
-        const imbalance = this.model17Mini(performance);
-        if (imbalance > 0.25) {
-            this.adjustWeightsAdvanced(performance);
-            return { prediction: null, confidence: 0, reason: `Cân bằng trọng số` };
-        }
-        return null;
-    }
-    model17Mini(performance) {
-        const accuracies = Object.values(performance).map(p => p.accuracy);
-        if (accuracies.length < 2) return 0;
-        const mean = accuracies.reduce((sum, acc) => sum + acc, 0) / accuracies.length;
-        const variance = accuracies.reduce((sum, acc) => sum + Math.pow(acc - mean, 2), 0) / accuracies.length;
-        return Math.sqrt(variance) / mean;
-    }
-    adjustWeightsAdvanced(performance) {
-        const meanAccuracy = Object.values(performance).reduce((sum, p) => sum + p.accuracy, 0) /
-            Object.values(performance).length || 0.5;
-        for (const [model, stats] of Object.entries(performance)) {
-            if (stats.accuracy > meanAccuracy * 1.2) {
-                this.weights[model] = Math.min(2, (this.weights[model] || 1) * 1.1);
-            } else if (stats.accuracy < meanAccuracy * 0.8) {
-                this.weights[model] = Math.max(0.1, (this.weights[model] || 1) * 0.9);
-            }
-        }
-    }
-
-    model18() {
-        const shortTrend = this.model18Mini(this.history.slice(-6));
-        return {
-            prediction: shortTrend.prediction,
-            confidence: shortTrend.confidence,
-            reason: `Xu hướng ngắn: ${shortTrend.trend}`
-        };
-    }
-    model18Mini(data) {
-        if (data.length < 4) return { prediction: null, confidence: 0, trend: 'Không' };
-        const tCount = data.filter(x => x === 'T').length;
-        const xCount = data.filter(x => x === 'X').length;
-        let prediction, confidence, trend;
-        if (tCount > xCount * 1.5) { prediction = 'T'; confidence = 0.7; trend = 'Tăng'; }
-        else if (xCount > tCount * 1.5) { prediction = 'X'; confidence = 0.7; trend = 'Giảm'; }
-        else { prediction = data[data.length-1] === 'T' ? 'X' : 'T'; confidence = 0.55; trend = 'Cân'; }
-        return { prediction, confidence, trend };
-    }
-
-    model19() {
-        const commonTrends = this.model19Mini(this.history.slice(-30));
-        if (commonTrends.length === 0) return null;
-        const bestTrend = commonTrends.reduce((best, current) =>
-            current.frequency > best.frequency ? current : best
-        );
-        return {
-            prediction: bestTrend.prediction,
-            confidence: bestTrend.confidence,
-            reason: `Xu hướng phổ biến: ${bestTrend.pattern}`
-        };
-    }
-    model19Mini(data) {
-        const trends = [];
-        const patternCounts = {};
-        for (let length = 3; length <= 5; length++) {
-            for (let i = 0; i <= data.length - length; i++) {
-                const pattern = data.slice(i, i + length).join('-');
-                patternCounts[pattern] = (patternCounts[pattern] || 0) + 1;
-            }
-        }
-        for (const [pattern, count] of Object.entries(patternCounts)) {
-            if (count >= 3) {
-                const patternParts = pattern.split('-');
-                const prediction = patternParts[patternParts.length - 1];
-                const frequency = count / (data.length - patternParts.length + 1);
-                trends.push({
-                    pattern,
-                    prediction,
-                    frequency,
-                    confidence: Math.min(0.8, frequency * 2)
-                });
-            }
-        }
-        return trends;
-    }
-
-    model20() {
-        const performance = this.model13Mini();
-        const bestModels = Object.entries(performance)
-            .filter(([_, stats]) => stats.total > 10)
-            .sort((a, b) => b[1].accuracy - a[1].accuracy)
-            .slice(0, 3);
-        if (bestModels.length === 0) return null;
-        
-        let tScore = 0, xScore = 0;
-        for (const [model, stats] of bestModels) {
-            if (this[model]) {
-                const result = this[model]();
-                if (result && result.prediction) {
-                    const weight = stats.accuracy;
-                    if (result.prediction === 'T') tScore += weight * result.confidence;
-                    else xScore += weight * result.confidence;
-                }
-            }
-        }
-        const totalScore = tScore + xScore;
-        if (totalScore === 0) return null;
-        return {
-            prediction: tScore > xScore ? 'T' : 'X',
-            confidence: Math.max(tScore, xScore) / totalScore,
-            reason: `Kết hợp ${bestModels.length} model tốt`
-        };
-    }
-
-    model21() {
-        // FIX: Sử dụng các model cụ thể thay vì getAllPredictions
-        const modelNames = ['model1', 'model2', 'model3', 'model4', 'model6', 'model9', 'model12'];
-        let tCount = 0, xCount = 0;
-        for (const name of modelNames) {
-            if (this[name]) {
-                const result = this[name]();
-                if (result && result.prediction) {
-                    if (result.prediction === 'T') tCount++;
-                    else if (result.prediction === 'X') xCount++;
-                }
-            }
-        }
-        const total = tCount + xCount;
-        if (total < 5) return null;
-        const difference = Math.abs(tCount - xCount) / total;
-        if (difference > 0.5) {
-            return {
-                prediction: tCount > xCount ? 'T' : 'X',
-                confidence: difference,
-                reason: `Cân bằng tổng thể (${tCount}T/${xCount}X)`
-            };
-        }
-        return null;
-    }
-
-    getPredictionsNoCache() {
-        const predictions = {};
-        const modelNames = ['model1', 'model2', 'model3', 'model4', 'model5', 'model6', 'model7', 'model8', 
-                           'model9', 'model10', 'model11', 'model12', 'model13', 'model14', 'model15', 
-                           'model16', 'model17', 'model18', 'model19', 'model20', 'model21'];
-        for (const name of modelNames) {
-            if (this[name]) {
-                try {
-                    predictions[name] = this[name]();
-                } catch (e) {
-                    // Bỏ qua lỗi
-                }
-            }
-        }
-        return predictions;
-    }
-
     getFinalPrediction() {
-        // Sử dụng cache để tránh tính toán lại quá nhiều
         const now = Date.now();
         if (this._cachedPredictions && (now - this._cacheTime) < 5000) {
             return this._cachedPredictions;
         }
 
-        const predictions = this.getPredictionsNoCache();
         let tScore = 0, xScore = 0;
         let reasons = [];
         let allVotes = [];
 
-        for (const [modelName, prediction] of Object.entries(predictions)) {
-            if (prediction && prediction.prediction) {
-                const weight = this.weights[modelName] || 1;
-                const score = (prediction.confidence || 0.5) * weight;
-                if (prediction.prediction === 'T') {
-                    tScore += score;
-                    allVotes.push({ source: modelName, pred: 1, weight: score });
-                } else if (prediction.prediction === 'X') {
-                    xScore += score;
-                    allVotes.push({ source: modelName, pred: 0, weight: score });
-                }
-                if (prediction.reason) {
-                    reasons.push(`${modelName}: ${prediction.reason}`);
-                }
-            }
-        }
-
-        // Hoàng VIP
+        // 1. Hoàng VIP
         if (this.history.length > 2) {
             const hashStr = crypto.createHash('md5').update(Date.now().toString() + this.history.length).digest('hex');
             const hvPreds = this.hoangVip.duDoanHashTiepTheo(hashStr, 3);
@@ -1088,67 +444,79 @@ class UltraDicePredictionSystem {
                     const probT = 0.5 + (sum - 128) / 256 * 0.3;
                     if (probT > 0.5) {
                         hvT += probT;
-                        allVotes.push({ source: 'HoàngVIP', pred: 1, weight: probT * 0.8 });
+                        allVotes.push({ source: 'HoàngVIP', pred: 1, weight: probT });
                     } else {
                         hvX += (1 - probT);
-                        allVotes.push({ source: 'HoàngVIP', pred: 0, weight: (1 - probT) * 0.8 });
+                        allVotes.push({ source: 'HoàngVIP', pred: 0, weight: (1 - probT) });
                     }
                 });
                 if (hvT > hvX) {
-                    tScore += hvT * 0.8;
+                    tScore += hvT;
+                    reasons.push(`HoàngVIP: Tài (${(hvT * 100).toFixed(1)}%)`);
                 } else {
-                    xScore += hvX * 0.8;
+                    xScore += hvX;
+                    reasons.push(`HoàngVIP: Xỉu (${(hvX * 100).toFixed(1)}%)`);
                 }
-                reasons.push(`HoàngVIP: ${hvT > hvX ? 'T' : 'X'}`);
             }
         }
 
-        // Advanced Engine
-        const advPred = this.getAdvancedPrediction();
+        // 2. Advanced Engine
+        const advPred = this.advancedEngine.predict(this.history);
         if (advPred.prediction !== -1) {
-            const weight = (advPred.confidence || 0.5) * 2.0;
+            const weight = advPred.confidence * 2.0;
             if (advPred.prediction === 1) {
                 tScore += weight;
                 allVotes.push({ source: 'Advanced', pred: 1, weight: weight });
+                reasons.push(`Advanced: Tài (${(advPred.confidence * 100).toFixed(1)}%)`);
             } else if (advPred.prediction === 0) {
                 xScore += weight;
                 allVotes.push({ source: 'Advanced', pred: 0, weight: weight });
+                reasons.push(`Advanced: Xỉu (${(advPred.confidence * 100).toFixed(1)}%)`);
             }
-            reasons.push(`Advanced: ${advPred.prediction === 1 ? 'Tài' : 'Xỉu'} (${((advPred.confidence || 0.5) * 100).toFixed(1)}%)`);
+            
+            if (advPred.details) {
+                const details = advPred.details;
+                if (details.beCau) reasons.push(`Bẻ cầu: ${details.beCau.pred === 1 ? 'Tài' : 'Xỉu'}`);
+                if (details.cau) reasons.push(`Cầu: ${details.cau.pred === 1 ? 'Tài' : 'Xỉu'}`);
+                if (details.nn && details.nn.pred !== -1) reasons.push(`NN: ${details.nn.pred === 1 ? 'Tài' : 'Xỉu'}`);
+                if (details.markov && details.markov.pred !== -1) reasons.push(`Markov-4: ${details.markov.pred === 1 ? 'Tài' : 'Xỉu'}`);
+                if (details.svm && details.svm.pred !== -1) reasons.push(`SVM: ${details.svm.pred === 1 ? 'Tài' : 'Xỉu'}`);
+            }
         }
 
         const totalScore = tScore + xScore;
         let result = null;
         
         if (totalScore === 0) {
-            if (advPred.prediction !== -1) {
+            // Fallback: dùng lịch sử
+            if (this.history.length > 0) {
+                const last = this.history[this.history.length - 1];
                 result = {
-                    prediction: advPred.prediction === 1 ? 'T' : 'X',
-                    confidence: advPred.confidence || 0.5,
-                    reasons: ['Fallback: Advanced Engine']
+                    prediction: last,
+                    confidence: 0.5,
+                    reasons: ['Fallback: Lịch sử']
                 };
             } else {
                 result = {
-                    prediction: this.history.length > 0 ? this.history[this.history.length - 1] : 'T',
+                    prediction: 'T',
                     confidence: 0.5,
-                    reasons: ['Fallback: Lịch sử']
+                    reasons: ['Fallback: Mặc định']
                 };
             }
         } else {
             const finalPrediction = tScore > xScore ? 'T' : 'X';
             let finalConfidence = Math.max(tScore, xScore) / totalScore;
             const uniqueVotes = new Set(allVotes.map(v => v.source));
-            const voteBonus = Math.min(0.1, uniqueVotes.size * 0.02);
+            const voteBonus = Math.min(0.1, uniqueVotes.size * 0.05);
             finalConfidence = Math.min(0.95, finalConfidence + voteBonus);
             
             result = {
                 prediction: finalPrediction,
                 confidence: finalConfidence,
-                reasons: reasons.slice(0, 7)
+                reasons: reasons.slice(0, 5)
             };
         }
 
-        // Cache kết quả
         this._cachedPredictions = result;
         this._cacheTime = now;
         
@@ -1164,7 +532,7 @@ class UltraDicePredictionSystem {
 // ============================================================
 // SERVER
 // ============================================================
-const predictor = new UltraDicePredictionSystem();
+const predictor = new PredictionSystem();
 
 let currentPrediction = null;
 
@@ -1180,17 +548,7 @@ function generateDefaultPrediction() {
             du_doan: predEntry ? (predEntry.prediction === 'T' ? 'tài' : 'xỉu') : 'chờ',
             do_tin_cay: predEntry ? Math.round((predEntry.confidence || 0.5) * 100) + '%' : 'N/A',
             ly_do: predEntry && predEntry.reasons ? predEntry.reasons.join('; ') : 'Đang khởi tạo...',
-            ty_le_tai: predEntry ? (predEntry.confidence || 0.5).toFixed(3) : '0',
-            thong_ke: {
-                totalPredictions: Object.values(predictor.performance).reduce((s, p) => s + p.total, 0),
-                correct: Object.values(predictor.performance).reduce((s, p) => s + p.correct, 0),
-                accuracy: (() => {
-                    const t = Object.values(predictor.performance).reduce((s, p) => s + p.total, 0);
-                    const c = Object.values(predictor.performance).reduce((s, p) => s + p.correct, 0);
-                    return t > 0 ? c / t : 0;
-                })(),
-                historyLength: predictor.history.length
-            }
+            ty_le_tai: predEntry ? (predEntry.confidence || 0.5).toFixed(3) : '0'
         };
     } catch (e) {
         currentPrediction = {
@@ -1202,8 +560,7 @@ function generateDefaultPrediction() {
             du_doan: "chờ",
             do_tin_cay: "N/A",
             ly_do: "Lỗi khởi tạo",
-            ty_le_tai: "0",
-            thong_ke: { totalPredictions: 0, correct: 0, accuracy: 0, historyLength: 0 }
+            ty_le_tai: "0"
         };
     }
 }
@@ -1239,17 +596,7 @@ async function updateDataAndPredict() {
                 du_doan: predEntry ? (predEntry.prediction === 'T' ? 'tài' : 'xỉu') : 'chờ',
                 do_tin_cay: predEntry ? Math.round((predEntry.confidence || 0.5) * 100) + '%' : 'N/A',
                 ly_do: predEntry && predEntry.reasons ? predEntry.reasons.join('; ') : 'Chưa đủ dữ liệu',
-                ty_le_tai: predEntry ? (predEntry.confidence || 0.5).toFixed(3) : '0',
-                thong_ke: {
-                    totalPredictions: Object.values(predictor.performance).reduce((s, p) => s + p.total, 0),
-                    correct: Object.values(predictor.performance).reduce((s, p) => s + p.correct, 0),
-                    accuracy: (() => {
-                        const t = Object.values(predictor.performance).reduce((s, p) => s + p.total, 0);
-                        const c = Object.values(predictor.performance).reduce((s, p) => s + p.correct, 0);
-                        return t > 0 ? c / t : 0;
-                    })(),
-                    historyLength: predictor.history.length
-                }
+                ty_le_tai: predEntry ? (predEntry.confidence || 0.5).toFixed(3) : '0'
             };
 
             lastId = phienId;
@@ -1270,7 +617,7 @@ setInterval(updateDataAndPredict, 10000);
 // ROUTES
 // ============================================================
 app.get('/predict', (req, res) => {
-    const advPred = predictor.getAdvancedPrediction();
+    const advPred = predictor.advancedEngine.predict(predictor.history);
     const response = {
         ...currentPrediction,
         advanced: {
@@ -1285,9 +632,9 @@ app.get('/predict', (req, res) => {
 
 app.get('/predict/text', (req, res) => {
     const d = currentPrediction;
-    const advPred = predictor.getAdvancedPrediction();
+    const advPred = predictor.advancedEngine.predict(predictor.history);
     const text = `═══════════════════════════════════════
-  🎲 SIÊU DỰ ĐOÁN TÀI XỈU - 26 THUẬT TOÁN 🎲
+  🎲 DỰ ĐOÁN TÀI XỈU - 2 THUẬT TOÁN 🎲
 ═══════════════════════════════════════
 📌 PHIÊN: ${d.phien}
 📊 KẾT QUẢ: ${d.ket_qua.toUpperCase()}
@@ -1301,11 +648,7 @@ app.get('/predict/text', (req, res) => {
    Tin cậy: ${((advPred.confidence || 0) * 100).toFixed(1)}%
    Lý do: ${(advPred.reasons || []).join(', ') || 'Không có'}
 ───────────────────────────────────────
-📈 THỐNG KÊ:
-   Tổng dự đoán: ${d.thong_ke.totalPredictions}
-   Đúng: ${d.thong_ke.correct}
-   Tỷ lệ: ${((d.thong_ke.accuracy || 0) * 100).toFixed(1)}%
-   Lịch sử: ${d.thong_ke.historyLength} phiên
+🎯 HOÀNG VIP: Đã tích hợp
 ═══════════════════════════════════════
    PHIÊN MỚI: ${d.phien_moi}
    TỶ LỆ TÀI: ${((parseFloat(d.ty_le_tai) || 0) * 100).toFixed(1)}%
@@ -1314,7 +657,7 @@ app.get('/predict/text', (req, res) => {
 });
 
 app.get('/predict/advanced', (req, res) => {
-    const advPred = predictor.getAdvancedPrediction();
+    const advPred = predictor.advancedEngine.predict(predictor.history);
     res.json({
         ...currentPrediction,
         advanced: {
@@ -1326,31 +669,14 @@ app.get('/predict/advanced', (req, res) => {
     });
 });
 
-app.get('/stats', (req, res) => {
-    const stats = {
-        totalPredictions: Object.values(predictor.performance).reduce((s, p) => s + p.total, 0),
-        correct: Object.values(predictor.performance).reduce((s, p) => s + p.correct, 0),
-        accuracy: (() => {
-            const t = Object.values(predictor.performance).reduce((s, p) => s + p.total, 0);
-            const c = Object.values(predictor.performance).reduce((s, p) => s + p.correct, 0);
-            return t > 0 ? c / t : 0;
-        })(),
-        historyLength: predictor.history.length,
-        sessionStats: predictor.sessionStats,
-        marketState: predictor.marketState,
-        weights: predictor.weights
-    };
-    res.json(stats);
-});
-
 app.get('/', (req, res) => {
     const d = currentPrediction;
-    const advPred = predictor.getAdvancedPrediction();
+    const advPred = predictor.advancedEngine.predict(predictor.history);
     const html = `
     <!DOCTYPE html>
     <html>
     <head>
-        <title>🎲 Siêu Dự Đoán Tài Xỉu</title>
+        <title>🎲 Dự Đoán Tài Xỉu</title>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
@@ -1370,15 +696,15 @@ app.get('/', (req, res) => {
                 backdrop-filter: blur(10px);
                 border-radius: 20px;
                 padding: 40px;
-                max-width: 800px;
+                max-width: 700px;
                 width: 100%;
                 border: 1px solid rgba(255,255,255,0.1);
                 box-shadow: 0 20px 60px rgba(0,0,0,0.5);
             }
             h1 {
                 text-align: center;
-                font-size: 2.5em;
-                margin-bottom: 10px;
+                font-size: 2.2em;
+                margin-bottom: 5px;
                 background: linear-gradient(45deg, #ff6b6b, #ffd93d, #6bcb77, #4d96ff);
                 -webkit-background-clip: text;
                 -webkit-text-fill-color: transparent;
@@ -1387,20 +713,20 @@ app.get('/', (req, res) => {
             .subtitle {
                 text-align: center;
                 color: #888;
-                margin-bottom: 30px;
-                font-size: 0.9em;
+                margin-bottom: 25px;
+                font-size: 0.8em;
             }
             .card {
                 background: rgba(255,255,255,0.05);
                 border-radius: 15px;
                 padding: 20px;
-                margin: 15px 0;
+                margin: 12px 0;
                 border: 1px solid rgba(255,255,255,0.05);
             }
             .row {
                 display: flex;
                 justify-content: space-between;
-                padding: 10px 0;
+                padding: 8px 0;
                 border-bottom: 1px solid rgba(255,255,255,0.05);
             }
             .label { color: #aaa; }
@@ -1410,7 +736,7 @@ app.get('/', (req, res) => {
             .prediction-box {
                 text-align: center;
                 padding: 20px;
-                margin: 20px 0;
+                margin: 15px 0;
                 border-radius: 15px;
                 background: rgba(255,255,255,0.03);
             }
@@ -1425,60 +751,59 @@ app.get('/', (req, res) => {
             }
             .reason {
                 color: #aaa;
-                font-size: 0.9em;
-                margin-top: 10px;
-            }
-            .stats {
-                display: grid;
-                grid-template-columns: 1fr 1fr 1fr;
-                gap: 15px;
-                margin: 20px 0;
-            }
-            .stat-item {
-                background: rgba(255,255,255,0.03);
-                padding: 15px;
-                border-radius: 10px;
-                text-align: center;
-            }
-            .stat-number {
-                font-size: 1.8em;
-                font-weight: bold;
-            }
-            .stat-label {
-                color: #888;
-                font-size: 0.8em;
-                margin-top: 5px;
+                font-size: 0.85em;
+                margin-top: 8px;
             }
             .advanced-box {
-                background: rgba(77, 150, 255, 0.1);
-                border: 1px solid rgba(77, 150, 255, 0.2);
+                background: rgba(77, 150, 255, 0.08);
+                border: 1px solid rgba(77, 150, 255, 0.15);
                 border-radius: 10px;
-                padding: 15px;
-                margin: 15px 0;
+                padding: 12px 15px;
+                margin: 12px 0;
+                font-size: 0.9em;
             }
             .footer {
                 text-align: center;
                 color: #555;
-                font-size: 0.8em;
-                margin-top: 30px;
+                font-size: 0.75em;
+                margin-top: 25px;
             }
             .badge {
                 display: inline-block;
                 background: #4d96ff;
-                padding: 3px 10px;
+                padding: 2px 10px;
                 border-radius: 20px;
                 font-size: 0.7em;
-                margin-left: 10px;
+                margin-left: 8px;
+            }
+            .algo-list {
+                display: flex;
+                gap: 10px;
+                justify-content: center;
+                flex-wrap: wrap;
+                margin: 10px 0;
+            }
+            .algo-tag {
+                background: rgba(255,255,255,0.05);
+                padding: 3px 12px;
+                border-radius: 15px;
+                font-size: 0.7em;
+                border: 1px solid rgba(255,255,255,0.05);
             }
         </style>
     </head>
     <body>
         <div class="container">
-            <h1>🎲 SIÊU DỰ ĐOÁN</h1>
-            <div class="subtitle">26 Thuật toán + Hoàng VIP + Advanced Engine</div>
+            <h1>🎲 DỰ ĐOÁN TÀI XỈU</h1>
+            <div class="subtitle">2 Thuật toán: Hoàng VIP + Advanced Engine</div>
+            
+            <div class="algo-list">
+                <span class="algo-tag" style="border-color:#ffd93d;">👑 Hoàng VIP</span>
+                <span class="algo-tag" style="border-color:#4d96ff;">🤖 Advanced</span>
+            </div>
             
             <div class="prediction-box">
-                <div style="color:#888; font-size:0.9em;">DỰ ĐOÁN PHIÊN ${d.phien_moi}</div>
+                <div style="color:#888; font-size:0.85em;">DỰ ĐOÁN PHIÊN ${d.phien_moi}</div>
                 <div class="prediction-value ${d.du_doan === 'tài' ? 'tai' : 'xiu'}">
                     ${d.du_doan.toUpperCase()}
                 </div>
@@ -1488,7 +813,7 @@ app.get('/', (req, res) => {
 
             <div class="card">
                 <div class="row">
-                    <span class="label">📌 Phiên hiện tại</span>
+                    <span class="label">📌 Phiên</span>
                     <span class="value">${d.phien}</span>
                 </div>
                 <div class="row">
@@ -1502,44 +827,27 @@ app.get('/', (req, res) => {
             </div>
 
             <div class="advanced-box">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
                     <span style="font-weight:bold;">🤖 Advanced Engine</span>
                     <span class="badge">5 thuật toán</span>
                 </div>
-                <div style="margin-top:10px;">
-                    <div style="display:flex; justify-content:space-between;">
-                        <span>Dự đoán:</span>
-                        <span class="${advPred.prediction === 1 ? 'tai' : (advPred.prediction === 0 ? 'xiu' : '')}">
-                            ${advPred.prediction === 1 ? 'TÀI' : (advPred.prediction === 0 ? 'XỈU' : 'CHỜ')}
-                        </span>
-                    </div>
-                    <div style="display:flex; justify-content:space-between;">
-                        <span>Tin cậy:</span>
-                        <span>${((advPred.confidence || 0) * 100).toFixed(1)}%</span>
-                    </div>
-                    <div style="font-size:0.8em; color:#888; margin-top:5px;">
-                        ${(advPred.reasons || []).join(' • ') || 'Đang phân tích...'}
-                    </div>
+                <div style="display:flex; justify-content:space-between;">
+                    <span>Dự đoán:</span>
+                    <span class="${advPred.prediction === 1 ? 'tai' : (advPred.prediction === 0 ? 'xiu' : '')}">
+                        ${advPred.prediction === 1 ? 'TÀI' : (advPred.prediction === 0 ? 'XỈU' : 'CHỜ')}
+                    </span>
                 </div>
-            </div>
-
-            <div class="stats">
-                <div class="stat-item">
-                    <div class="stat-number">${d.thong_ke.totalPredictions}</div>
-                    <div class="stat-label">Tổng dự đoán</div>
+                <div style="display:flex; justify-content:space-between;">
+                    <span>Tin cậy:</span>
+                    <span>${((advPred.confidence || 0) * 100).toFixed(1)}%</span>
                 </div>
-                <div class="stat-item">
-                    <div class="stat-number" style="color:#6bcb77;">${d.thong_ke.correct}</div>
-                    <div class="stat-label">Đúng</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-number" style="color:#ffd93d;">${((d.thong_ke.accuracy || 0) * 100).toFixed(1)}%</div>
-                    <div class="stat-label">Tỷ lệ chính xác</div>
+                <div style="font-size:0.75em; color:#888; margin-top:5px;">
+                    ${(advPred.reasons || []).join(' • ') || 'Đang phân tích...'}
                 </div>
             </div>
 
             <div class="footer">
-                ⚡ Cập nhật tự động mỗi 10 giây • ${d.thong_ke.historyLength} phiên lịch sử
+                ⚡ Cập nhật mỗi 10 giây • ${predictor.history.length} phiên lịch sử
             </div>
         </div>
     </body>
@@ -1551,12 +859,13 @@ app.get('/', (req, res) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log('═══════════════════════════════════════');
-    console.log('  🎲 SIÊU DỰ ĐOÁN TÀI XỈU 🎲');
+    console.log('  🎲 DỰ ĐOÁN TÀI XỈU 🎲');
     console.log('═══════════════════════════════════════');
     console.log(`  ✅ Server chạy port ${PORT}`);
+    console.log(`  👑 Hoàng VIP: Sẵn sàng`);
+    console.log(`  🤖 Advanced Engine: Sẵn sàng`);
     console.log(`  📊 Lịch sử: ${predictor.history.length} phiên`);
     console.log(`  🔮 Dự đoán: ${currentPrediction.du_doan} (${currentPrediction.do_tin_cay})`);
-    console.log(`  🤖 Advanced Engine: Sẵn sàng`);
     console.log('═══════════════════════════════════════');
     console.log(`  🌐 http://localhost:${PORT}`);
     console.log('═══════════════════════════════════════');
